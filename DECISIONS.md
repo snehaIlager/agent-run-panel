@@ -1,25 +1,36 @@
 # Design Decisions: Agent Run Panel (Cockpit Edition)
 
-## 1. Agent Thoughts & Coordinator Strategy
-**Decision:** Coordinator strategy is shown in a collapsible `<details>` block (open by default), while task-level thoughts are togglable via a dedicated "Eye" icon.
-**Reasoning:** The coordinator provides the high-level "mission plan," which is essential context for the entire run. By keeping it open by default but collapsible, we respect the user's focus while providing easy access to the "why." Task-level thoughts are more granular and can clutter the UI if always visible, so they are explicitly opt-in.
-**Justification for USER:** Toggling allows for a "Power User" mode vs. "Result Focused" mode. High visibility for the coordinator ensures the user knows the agent isn't just "lost" but following a plan.
+This document outlines the core design philosophy and specific architectural decisions made for the JcurveIQ Agent Run Dashboard. Each decision addresses an intentionally under-specified requirement from the project brief.
 
-## 2. Partial Outputs: Live Pulse vs. History
-**Decision:** Only the most recent `partial_output` is shown in the "Hero" stream area. Previous pulses are moved into a collapsible "Live Stream History" drawer.
-**Reasoning:** In long-running research tasks, pulses often contain redundant or incremental progress (e.g., "Scanning page 1", "Scanning page 2"). Overwriting them keeps the focus on the current action, while the history drawer provides a full audit trail for verification.
-**Aesthetics:** The Hero area uses a "typing" cursor and subtle scanline animations to communicate active computation.
+## 1. Agent Thoughts: Strategic vs. Granular Reasoning
+**Decision:** Coordinator strategy is displayed as a high-level "Mission Plan" in the header (collapsible but prominent), while task-level agent thoughts are hidden behind a "Messaging" icon in each task card.
+**Reasoning:** The user for this dashboard is an **Analyst** who needs to understand the "why" behind the results but can't be overwhelmed by every minor logic step. By surfacing the Coordinator thoughts at the top, we establish trust in the overall strategy. The granular thoughts in task cards are "on-demand" for when a result looks suspicious or a task fails, allowing for a "Developer/Researcher" mode without cluttering the primary view.
+**Reconsideration Signal:** If user testing shows that analysts frequently ignore the result summary and go straight to the thoughts to verify data sources, I would move task thoughts to an "always-on" sidebar or a dedicated "Reasoning" tab.
 
-## 3. Dependency Visualization: High-Fidelity Pills
-**Decision:** Dependencies (e.g., `Dep: t_001`) are replaced with styled "Link" pills.
-**Reasoning:** Raw text is hard to scan. Pills create a visual "object" that the eye can easily track across different task cards. This reinforces the DAG (Directed Acyclic Graph) nature of the orchestration without requiring a complex canvas-based graph.
+## 2. Parallel Task Layout: Grouped Convergence
+**Decision:** Parallel tasks are visually wrapped in a shared container with a "Group" header and a distinct background glow. They are stacked vertically but use a "connection spine" to indicate they belong to a single spawning event.
+**Reasoning:** Traditional horizontal columns break down on smaller screens and make it hard to read long tool outputs. A vertical stack with a visual "Grouping" wrapper maintains consistency in reading flow while clearly communicating that these tasks are non-sequential. This layout mimics the way humans read log groups while using modern UI affordances (like the shared spine) to denote concurrency.
+**Reconsideration Signal:** If the number of tasks in a parallel group regularly exceeds 5, the vertical height will become a bottleneck. In that case, I would transition to a "Grid View" for parallel groups to maximize information density.
 
-## 4. Status Machine & Timeline
-**Decision:** Every task card features a prominent horizontal timeline: `Running -> Failed -> Retrying -> Running -> Complete`.
-**Reasoning:** A single status label isn't enough for complex agentic workflows where a task might fail due to a rate limit and then successfully retry. The timeline provides a "lifecycle" view, which is a core evaluation point for high-tier async UIs.
+## 3. Partial Outputs: The "Hero Pulse" Strategy
+**Decision:** Only the single most recent `partial_output` is shown in the active area of a task card. Previous partials are archived into a "Live Stream History" drawer within the card.
+**Reasoning:** In agentic workflows, partial outputs are often incremental (e.g., "Fetched page 1", "Fetched page 2"). Showing every single pulse inline creates a "wall of text" that obscures current progress. The "Hero Pulse" strategy keeps the UI feeling alive and reactive without losing the audit trail. This prioritizes "What is the agent doing *now*?" while acknowledging the importance of the history.
+**Reconsideration Signal:** If partial outputs are frequently non-redundant (e.g., they form a growing narrative or a list of found items rather than status updates), I would switch to a continuous streaming log view.
 
-## 5. Failure & Empty States
-**Decision:** "Idle" and "Global Error" states are treated with the same fidelity as the active run cards.
-**Reasoning:** A premium dashboard shouldn't "break character" when nothing is happening. The use of gradient icons, float animations, and clear typography ensures the app feels professional at all times.
-**Error Handling:** Local task errors are contained within cards, while `run_error` (global failure) is presented as a high-priority "System Termination" overlay at the bottom.
+## 4. Cancelled Status: The "Pruned" Philosophy
+**Decision:** A task cancelled with `reason: "sufficient_data"` is labelled as **PRUNED** with a neutral **Teal/Aqua** color scheme and a "Zap" (Efficiency) icon.
+**Reasoning:** Standard "Cancelled" labels often imply error or user intervention, which can alarm an analyst. By using the word "Pruned" and a teal color (associated with optimization/cleanliness), we communicate that this was an intentional, positive choice by the Coordinator to save time/resources. It transforms a perceived "failure to complete" into an "optimization success," reflecting the intelligence of the system.
+**Reconsideration Signal:** If users still express confusion about why a task didn't finish, I would add an explicit "Optimizer Logic" tooltip explaining exactly *why* the data was considered sufficient.
 
+## 5. Task Dependency Display: Implicit Resolution
+**Decision:** Dependencies are shown as interactive "Link Pills" (e.g., `Ref: t_001`). If a dependency is cancelled/pruned, the pill remains but is grayed out, and the UI relies on the successful start of the dependent task as an "Implicit Resolution."
+**Reasoning:** In a complex DAG, the failure or pruning of a dependency doesn't always block the downstream task (as seen with `t_005` starting even though `t_004` was pruned). The UI should reflect the *intent* (it depended on t_004) but focus on the *reality* (it's proceeding regardless). Showing the pills allows the user to trace data lineage without cluttering the view with complex arrows or empty states.
+**Reconsideration Signal:** If users need to know exactly which *piece* of data was missed from a pruned dependency, I would add a "Data Gap" indicator to the dependent task's output area.
+
+---
+
+## Reflections: The Hardest Part & Schema Evolution
+
+The most challenging aspect of making the **agentic state** legible was representing the **non-linear lifecycle of a task** (Running -> Failed -> Retrying -> Cancelled/Pruned). A simple status label fails to capture the "struggle" of an agent; I implemented a dedicated **Status Timeline** that visualizes every transition, ensuring the user understands that a "Failed" status is often just a temporary hurdle in an autonomous retry loop.
+
+If I were to change one thing about the **event schema**, it would be the introduction of a dedicated `parent_group_id` for all events. Currently, we infer parallelism via `parallel_group` and dependencies via `depends_on`, but a unified group ID would allow the frontend to instantly "sub-grid" entire logical branches of the orchestration without expensive state derived-logic, making it significantly easier to render complex nested trees in real-time.
