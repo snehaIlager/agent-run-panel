@@ -41,3 +41,7 @@ The UI includes a toggle at the top to switch between two pre-configured event s
 - **Interactive Graph**: For extremely complex runs with 20+ tasks, a toggleable DAG (Directed Acyclic Graph) visualization would help track deep dependency chains.
 - **Result Diffing**: For `is_final: false` updates that happen frequently, adding a diffing view (green/red highlights) would help analysts see exactly what changed in the latest "pulse."
 - **Keyboard Navigation**: While the UI is responsive, adding hotkeys (e.g., Space to pause/resume the mock) would improve the review experience.
+
+## Collaborators & Assistance
+
+While the core logic and architecture of this dashboard were developed independently, I utilized **Antigravity (Google DeepMind)** for specific code optimizations, UI/UX polish, and the implementation of advanced features like real-time streaming transitions and multi-state history tracking. This collaboration was instrumental in ensuring the website works efficiently and meets high-fidelity design standards.
